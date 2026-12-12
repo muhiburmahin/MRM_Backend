@@ -8,11 +8,16 @@ import {
   Optional,
   UnauthorizedException,
 } from '@nestjs/common';
+import { randomInt, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../database/prisma.service';
 import { MailService } from '../common/mail/mail.service';
 import { AuthConfig, authConfig } from './auth.config';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
+import {
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  ResetPasswordWithOtpDto,
+} from './dto/password-reset.dto';
 import { LoginDto } from './dto/login.dto';
 import {
   DisableTwoFactorDto,
@@ -225,49 +230,49 @@ export class AuthService {
     meta: RequestMeta,
   ): Promise<{ message: string }> {
     const genericResponse = {
-      message: 'If an account exists with that email, a password reset link has been sent.',
+      message:
+        'If an account exists with that email, a 6-digit OTP and a reset link have been sent. The OTP is valid for 10 minutes.',
     };
     const email = dto.email.trim().toLowerCase();
     const user = await this.prisma.user.findUnique({
       where: { email },
       select: { id: true, email: true, name: true, isActive: true, deletedAt: true },
     });
-
-    if (!user || !user.isActive || user.deletedAt) {
-      return genericResponse;
-    }
+    if (!user || !user.isActive || user.deletedAt) return genericResponse;
 
     const rawToken = generateSessionToken();
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
-
+    const otp = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // OTP কখনো কাঁচা DB-তে নয় — userId + সার্ভার salt দিয়ে hash।
+    const otpHash = hashToken(`${user.id}:${otp}:${this.cfg.ipHashSalt}`);
+    const now = Date.now();
     try {
       await this.prisma.$transaction([
-        this.prisma.passwordReset.deleteMany({
-          where: { userId: user.id },
-        }),
+        this.prisma.passwordReset.deleteMany({ where: { userId: user.id } }),
         this.prisma.passwordReset.create({
           data: {
             userId: user.id,
-            tokenHash,
-            expiresAt,
+            tokenHash: hashToken(rawToken),
+            otpHash,
+            otpExpiresAt: new Date(now + 10 * 60 * 1000),
+            expiresAt: new Date(now + 30 * 60 * 1000),
           },
         }),
       ]);
     } catch (err) {
-      this.logger.error(`Failed to store password reset token: ${(err as Error).message}`);
+      this.logger.error(`Failed to store password reset: ${(err as Error).message}`);
       return genericResponse;
     }
 
+    let mailSent = false;
     if (this.mail) {
-      await this.mail.sendPasswordResetEmail(user.email, rawToken, user.name);
+      mailSent = await this.mail.sendPasswordResetEmail(user.email, rawToken, user.name, otp);
     }
-    await this.audit(
-      user.id,
-      'auth.password_reset_requested',
-      hashIp(meta.ip, this.cfg.ipHashSalt),
-    );
-
+    if (!mailSent) {
+      this.logger.error(
+        `PASSWORD RESET MAIL NOT SENT userId=${user.id} — check MAIL_ENABLED / SMTP_USER / SMTP_PASSWORD / FRONTEND_URL.`,
+      );
+    }
+    await this.audit(user.id, 'auth.password_reset_requested', hashIp(meta.ip, this.cfg.ipHashSalt), { mailSent });
     return genericResponse;
   }
 
@@ -275,32 +280,46 @@ export class AuthService {
     dto: ResetPasswordDto,
     meta: RequestMeta,
   ): Promise<{ message: string }> {
+    const genericError = 'Invalid or expired password reset token';
     const tokenHash = hashToken(dto.token);
     const reset = await this.prisma.passwordReset.findUnique({
       where: { tokenHash },
       include: { user: true },
     });
 
-    if (!reset || reset.usedAt || reset.expiresAt < new Date()) {
-      throw new BadRequestException('Invalid or expired password reset token');
+    if (
+      !reset ||
+      reset.usedAt ||
+      reset.expiresAt < new Date() ||
+      !reset.user.isActive ||
+      reset.user.deletedAt
+    ) {
+      throw new BadRequestException(genericError);
     }
 
     const problems = this.passwords.validatePolicy(dto.newPassword, { email: reset.user.email });
+    if (
+      reset.user.passwordHash &&
+      (await this.passwords.verify(reset.user.passwordHash, dto.newPassword))
+    ) {
+      problems.push('New password must differ from your current password');
+    }
     if (problems.length) {
       throw new BadRequestException({ message: 'Password does not meet the policy', problems });
     }
 
     const passwordHash = await this.passwords.hash(dto.newPassword);
-    await this.prisma.$transaction([
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordReset.updateMany({
+        where: { id: reset.id, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw new BadRequestException(genericError);
+      await tx.user.update({
         where: { id: reset.userId },
         data: { passwordHash, mustChangePassword: false },
-      }),
-      this.prisma.passwordReset.update({
-        where: { id: reset.id },
-        data: { usedAt: new Date() },
-      }),
-    ]);
+      });
+    });
 
     // Invalidate every active session for this user
     await this.sessions.revokeAllForUser(reset.userId);
@@ -311,6 +330,74 @@ export class AuthService {
     );
 
     return { message: 'Password has been reset successfully. You can now log in.' };
+  }
+
+  async resetPasswordWithOtp(
+    dto: ResetPasswordWithOtpDto,
+    meta: RequestMeta,
+  ): Promise<{ message: string }> {
+    const genericError =
+      'OTP is invalid, expired, or already used. Press Send OTP again to get a new code.';
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true, email: true, isActive: true, deletedAt: true, passwordHash: true },
+    });
+    if (!user || !user.isActive || user.deletedAt) throw new BadRequestException(genericError);
+
+    const reset = await this.prisma.passwordReset.findFirst({
+      where: { userId: user.id, usedAt: null },
+      orderBy: { expiresAt: 'desc' },
+    });
+    if (!reset?.otpHash || !reset.otpExpiresAt || reset.otpExpiresAt < new Date() || reset.attempts >= 5) {
+      throw new BadRequestException(genericError);
+    }
+
+    const candidate = Buffer.from(hashToken(`${user.id}:${dto.otp}:${this.cfg.ipHashSalt}`));
+    const stored = Buffer.from(reset.otpHash);
+    const otpOk = candidate.length === stored.length && timingSafeEqual(candidate, stored);
+    if (!otpOk) {
+      const updated = await this.prisma.passwordReset.update({
+        where: { id: reset.id },
+        data: { attempts: { increment: 1 } },
+        select: { attempts: true },
+      });
+      if (updated.attempts >= 5) {
+        await this.prisma.passwordReset.update({
+          where: { id: reset.id },
+          data: { usedAt: new Date() },
+        });
+        throw new BadRequestException('Too many wrong OTP attempts. Press Send OTP again to get a new code.');
+      }
+      throw new BadRequestException(
+        `Wrong OTP. ${5 - updated.attempts} attempt(s) left — check the 6 digits in your email and try again.`,
+      );
+    }
+
+    const problems = this.passwords.validatePolicy(dto.newPassword, { email: user.email });
+    if (user.passwordHash && (await this.passwords.verify(user.passwordHash, dto.newPassword))) {
+      problems.push('New password must differ from your current password');
+    }
+    if (problems.length) {
+      throw new BadRequestException({ message: 'Password does not meet the policy', problems });
+    }
+
+    const passwordHash = await this.passwords.hash(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordReset.updateMany({
+        where: { id: reset.id, usedAt: null, otpExpiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (claimed.count !== 1) throw new BadRequestException(genericError);
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, mustChangePassword: false },
+      });
+    });
+
+    await this.sessions.revokeAllForUser(user.id);
+    await this.audit(user.id, 'auth.password_reset_completed', hashIp(meta.ip, this.cfg.ipHashSalt), { method: 'otp' });
+    return { message: 'Password has been reset successfully. You can now log in with your new password.' };
   }
 
   // --- Two-Factor Management (Self-Service) ---

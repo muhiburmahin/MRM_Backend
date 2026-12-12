@@ -18,9 +18,11 @@ describe('AuthService', () => {
     },
     passwordReset: {
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
       deleteMany: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     auditLog: { create: jest.fn() },
     $transaction: jest.fn(),
@@ -348,7 +350,7 @@ describe('AuthService', () => {
         user: userRow(),
       });
       prisma.user.update.mockResolvedValue({});
-      prisma.passwordReset.update.mockResolvedValue({});
+      prisma.passwordReset.updateMany.mockResolvedValue({ count: 1 });
 
       const res = await svc.resetPasswordWithToken(
         { token: 'valid_token_here_123', newPassword: 'another-long-passphrase' },
@@ -362,6 +364,53 @@ describe('AuthService', () => {
         }),
       );
       expect(sessions.revokeAllForUser).toHaveBeenCalledWith('u1');
+    });
+
+    it('resets password with valid 6-digit OTP and revokes all sessions', async () => {
+      const { hashToken } = await import('./utils/token.util');
+      const otpHash = hashToken(`u1:123456:${testCfg.ipHashSalt}`);
+      prisma.user.findUnique.mockResolvedValue(userRow());
+      prisma.passwordReset.findFirst.mockResolvedValue({
+        id: 'pr-otp-1',
+        userId: 'u1',
+        otpHash,
+        otpExpiresAt: new Date(Date.now() + 60000),
+        attempts: 0,
+        expiresAt: new Date(Date.now() + 60000),
+        usedAt: null,
+      });
+      prisma.passwordReset.updateMany.mockResolvedValue({ count: 1 });
+      prisma.user.update.mockResolvedValue({});
+
+      const res = await svc.resetPasswordWithOtp(
+        { email: 'admin@mrminfotech.com', otp: '123456', newPassword: 'another-long-passphrase' },
+        meta,
+      );
+      expect(res.message).toContain('Password has been reset successfully');
+      expect(sessions.revokeAllForUser).toHaveBeenCalledWith('u1');
+    });
+
+    it('increments attempts on wrong OTP and revokes on 5th wrong attempt', async () => {
+      const { hashToken } = await import('./utils/token.util');
+      const otpHash = hashToken(`u1:123456:${testCfg.ipHashSalt}`);
+      prisma.user.findUnique.mockResolvedValue(userRow());
+      prisma.passwordReset.findFirst.mockResolvedValue({
+        id: 'pr-otp-2',
+        userId: 'u1',
+        otpHash,
+        otpExpiresAt: new Date(Date.now() + 60000),
+        attempts: 4,
+        expiresAt: new Date(Date.now() + 60000),
+        usedAt: null,
+      });
+      prisma.passwordReset.update.mockResolvedValue({ attempts: 5 });
+
+      await expect(
+        svc.resetPasswordWithOtp(
+          { email: 'admin@mrminfotech.com', otp: '000000', newPassword: 'another-long-passphrase' },
+          meta,
+        ),
+      ).rejects.toThrow(/Too many wrong OTP attempts/);
     });
   });
 });

@@ -263,32 +263,76 @@ ${escapeHtml(lead.message)}
    * Sends a password reset token to the requested user.
    * Safe execution: Never throws.
    */
-  async sendPasswordResetEmail(email: string, token: string, name?: string): Promise<boolean> {
+  async sendPasswordResetEmail(
+    email: string,
+    token: string,
+    name?: string,
+    otp?: string,
+  ): Promise<boolean> {
     if (!this.cfg.enabled) {
       this.logger.debug(`Mail disabled; skipping password reset email to ${email}`);
       return false;
     }
 
-    const subject = `Reset Your MRM InfoTech Password`;
+    const resetUrl = `${this.cfg.frontendUrl}/admin/reset-password?token=${encodeURIComponent(token)}`;
+    const subject = otp
+      ? `Your MRM InfoTech Admin OTP + Password Reset Link`
+      : `Reset Your MRM InfoTech Password`;
+
     const text = [
       `Hello ${name || 'User'},`,
       ``,
-      `A request has been made to reset the password for your MRM InfoTech account.`,
+      `A request has been made to reset the password for your MRM InfoTech admin account.`,
       ``,
-      `Your password reset token is:`,
-      `${token}`,
+      ...(otp
+        ? [
+            `Your 6-digit OTP is: ${otp}`,
+            `Enter this OTP on the Forgot Password page within 10 minutes to set a new password.`,
+            ``,
+          ]
+        : []),
+      `Or reset your password using this link (valid for 30 minutes):`,
+      `${resetUrl}`,
       ``,
-      `This token is valid for 30 minutes. If you did not request a password reset, you can safely ignore this email.`,
+      `If you did not request a password reset, you can safely ignore this email.`,
       ``,
       `Best regards,`,
       `MRM InfoTech Security Team`,
     ].join('\n');
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Admin Password Reset</title></head>
+<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#07162C; color:#E2E8F0; padding:24px;">
+  <div style="max-width:560px; margin:0 auto; background:#0B1E3B; border:1px solid #1E3557; border-radius:16px; padding:28px;">
+    <h2 style="margin:0 0 12px; color:#FFFFFF; font-size:20px;">MRM InfoTech Admin Password Reset</h2>
+    <p style="margin:0 0 16px; color:#CBD5E1; font-size:14px;">Hello ${escapeHtml(name || 'Admin')},</p>
+    <p style="margin:0 0 16px; color:#CBD5E1; font-size:14px;">A request was received to reset the password for your admin account.</p>
+    ${
+      otp
+        ? `<p style="text-align:center; font-size:13px; color:#94A3B8; margin:20px 0 4px;">Your 6-digit OTP (valid 10 minutes)</p>
+           <p style="text-align:center; font-size:34px; letter-spacing:8px; font-weight:800; color:#FFFFFF; margin:0 0 8px;">${escapeHtml(otp)}</p>
+           <p style="text-align:center; font-size:12px; color:#94A3B8; margin:0 0 20px;">Enter this OTP on the Forgot Password page — or use the button below.</p>`
+        : ''
+    }
+    <p style="text-align:center; margin:24px 0;">
+      <a href="${resetUrl}" style="display:inline-block; background:#087FC4; color:#FFFFFF; text-decoration:none; font-weight:700; font-size:14px; padding:12px 24px; border-radius:10px;">
+        Reset Password
+      </a>
+    </p>
+    <p style="margin:16px 0 0; color:#94A3B8; font-size:12px;">The reset link expires in 30 minutes. If you did not request this, you can safely ignore this email.</p>
+  </div>
+</body>
+</html>
+    `.trim();
 
     return this.safeSend(
       {
         to: email,
         subject,
         text,
+        html,
       },
       `reset-${Date.now()}`,
     );

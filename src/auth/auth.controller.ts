@@ -21,7 +21,11 @@ import {
 } from './decorators/auth.decorators';
 import { AuthUserResponse } from './dto/auth-user.response';
 import { ChangePasswordDto } from './dto/change-password.dto';
-import { ForgotPasswordDto, ResetPasswordDto } from './dto/password-reset.dto';
+import {
+  ForgotPasswordDto,
+  ResetPasswordDto,
+  ResetPasswordWithOtpDto,
+} from './dto/password-reset.dto';
 import { LoginDto } from './dto/login.dto';
 import {
   DisableTwoFactorDto,
@@ -119,6 +123,20 @@ export class AuthController {
     @Req() req: Request,
   ): Promise<{ message: string }> {
     return this.auth.resetPasswordWithToken(dto, metaOf(req));
+  }
+
+  @Public()
+  @Post('reset-password-otp')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Reset account password using email OTP (public)' })
+  @ApiOkResponse({ description: 'Password reset successful' })
+  @ApiBadRequestResponse({ description: 'Invalid/expired OTP, too many attempts, or weak password' })
+  async resetPasswordWithOtp(
+    @Body() dto: ResetPasswordWithOtpDto,
+    @Req() req: Request,
+  ): Promise<{ message: string }> {
+    return this.auth.resetPasswordWithOtp(dto, metaOf(req));
   }
 
   @Post('logout')

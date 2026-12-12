@@ -354,7 +354,7 @@ async function seedSystemData(): Promise<void> {
             legalName: 'MRM InfoTech',
             tagline: 'IDEAS • PRODUCTS • IMPACT',
             email: 'contact.mrminfotech@gmail.com',
-            phone: '+8801700000000',
+            phone: '+8801566086621',
             website: 'https://mrminfotech.com',
             description:
               'Leading software architecture and enterprise technology provider delivering scalable digital products and custom engineering solutions.',
@@ -371,7 +371,7 @@ async function seedSystemData(): Promise<void> {
             legalName: 'MRM InfoTech',
             tagline: 'IDEAS • PRODUCTS • IMPACT',
             email: 'contact.mrminfotech@gmail.com',
-            phone: '+8801700000000',
+            phone: '+8801566086621',
             website: 'https://mrminfotech.com',
             description:
               'Leading software architecture and enterprise technology provider delivering scalable digital products and custom engineering solutions.',

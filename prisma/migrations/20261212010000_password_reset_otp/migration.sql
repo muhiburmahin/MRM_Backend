@@ -1,0 +1,3 @@
+ALTER TABLE "PasswordReset" ADD COLUMN "otpHash" TEXT;
+ALTER TABLE "PasswordReset" ADD COLUMN "otpExpiresAt" TIMESTAMP(3);
+ALTER TABLE "PasswordReset" ADD COLUMN "attempts" INTEGER NOT NULL DEFAULT 0;

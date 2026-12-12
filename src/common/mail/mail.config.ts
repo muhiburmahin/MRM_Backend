@@ -20,11 +20,18 @@ export const mailConfig = registerAs('mail', () => {
 
   const port = intEnv('SMTP_PORT', 465, 1, 65535);
   const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+  const frontendUrl = (
+    process.env.FRONTEND_URL ||
+    process.env.APP_URL ||
+    process.env.PROD_APP_URL ||
+    'https://www.mrminfotech.com'
+  ).replace(/\/$/, '');
 
   return {
     enabled,
     from,
     notifyRecipient,
+    frontendUrl,
     smtp: {
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port,

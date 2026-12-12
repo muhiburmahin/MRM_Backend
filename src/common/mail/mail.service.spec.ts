@@ -8,6 +8,7 @@ describe('MailService', () => {
     enabled: true,
     from: 'MRM InfoTech <no-reply@mrminfotech.com>',
     notifyRecipient: 'leads@mrminfotech.com',
+    frontendUrl: 'https://www.mrminfotech.com',
     smtp: {
       host: 'smtp.example.com',
       port: 587,
