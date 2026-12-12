@@ -163,14 +163,16 @@ export class ServicesService {
     };
   }
 
-  async getPublicBySlug(slug: string, _localeParam?: string) {
+  async getPublicBySlug(slug: string, _localeParam?: string, preview = false) {
     const service = await this.prisma.service.findFirst({
-      where: {
-        slug,
-        status: PUBLISHED,
-        allowPublicDetail: true,
-        isActive: true,
-      },
+      where: preview
+        ? { slug }
+        : {
+            slug,
+            status: PUBLISHED,
+            allowPublicDetail: true,
+            isActive: true,
+          },
       include: {
         category: true,
         offerings: {
@@ -195,8 +197,12 @@ export class ServicesService {
           include: { technology: true },
         },
         caseStudies: {
-          where: { isVerified: true },
-          include: { client: true, technologies: true, gallery: true },
+          where: { isVerified: true, publishedAt: { not: null } },
+          include: {
+            translations: { where: { status: ContentStatus.PUBLISHED } },
+            technologies: true,
+            gallery: true,
+          },
           take: 4,
         },
       },
@@ -277,11 +283,13 @@ export class ServicesService {
       ];
     }
 
-    const [total, published, draft, featured, comingSoon, archived, services] = await Promise.all([
+    const [allTotal, filteredTotal, published, draft, featured, categoriesCount, comingSoon, archived, services] = await Promise.all([
       this.prisma.service.count(),
+      this.prisma.service.count({ where }),
       this.prisma.service.count({ where: { status: ContentStatus.PUBLISHED } }),
       this.prisma.service.count({ where: { status: ContentStatus.DRAFT } }),
       this.prisma.service.count({ where: { isFeatured: true } }),
+      this.prisma.serviceCategory?.count ? this.prisma.serviceCategory.count() : Promise.resolve(0),
       this.prisma.service.count({ where: { status: ContentStatus.IN_REVIEW } }),
       this.prisma.service.count({ where: { status: ContentStatus.ARCHIVED } }),
       this.prisma.service.findMany({
@@ -306,14 +314,15 @@ export class ServicesService {
     return {
       data,
       kpi: {
-        total,
+        total: allTotal,
         published,
         draft,
         featured,
+        categories: categoriesCount,
         comingSoon,
         archived,
       },
-      meta: meta(page, limit, total),
+      meta: meta(page, limit, filteredTotal),
     };
   }
 
@@ -523,6 +532,10 @@ export class ServicesService {
           });
         }
 
+        if (dto.technologies && dto.technologies.length > 0) {
+          await this.syncTechnologies(tx, svc.id, dto.technologies);
+        }
+
         return svc;
       });
 
@@ -724,6 +737,10 @@ export class ServicesService {
               })),
             });
           }
+        }
+
+        if (dto.technologies !== undefined) {
+          await this.syncTechnologies(tx, id, dto.technologies);
         }
 
         // Upsert legacy translation
@@ -931,6 +948,13 @@ export class ServicesService {
           }
 
           case 'visibility': {
+            const existing = await this.prisma.service.findUnique({ where: { id } });
+            if (
+              data.status === ContentStatus.PUBLISHED &&
+              existing?.status !== ContentStatus.PUBLISHED
+            ) {
+              this.requirePublish(_actor);
+            }
             await tx.service.update({
               where: { id },
               data: {
@@ -949,6 +973,55 @@ export class ServicesService {
                 secondaryCtaLabel: data.secondaryCtaLabel,
               },
             });
+
+            if (data.status && existing && data.status !== existing.status) {
+              const nextStatus = data.status as ContentStatus;
+              await tx.serviceTranslation.updateMany({
+                where: { serviceId: id },
+                data: {
+                  status: nextStatus,
+                  publishedAt: nextStatus === ContentStatus.PUBLISHED ? new Date() : null,
+                },
+              });
+            }
+            break;
+          }
+
+          case 'technologies': {
+            const rawTechs = Array.isArray((data as { technologies?: unknown[] }).technologies)
+              ? ((data as { technologies?: unknown[] }).technologies as unknown[])
+              : [];
+
+            await this.syncTechnologies(tx, id, rawTechs);
+            break;
+          }
+
+          case 'projects': {
+            const caseStudyIds = (data as { caseStudyIds?: string[] }).caseStudyIds;
+            if (Array.isArray(caseStudyIds)) {
+              // Unlink existing case studies linked to this service that are not in the list
+              await tx.caseStudy.updateMany({
+                where: {
+                  serviceId: id,
+                  id: { notIn: caseStudyIds },
+                },
+                data: {
+                  serviceId: null,
+                },
+              });
+
+              // Link selected case studies to this service
+              if (caseStudyIds.length > 0) {
+                await tx.caseStudy.updateMany({
+                  where: {
+                    id: { in: caseStudyIds },
+                  },
+                  data: {
+                    serviceId: id,
+                  },
+                });
+              }
+            }
             break;
           }
 
@@ -1105,13 +1178,33 @@ export class ServicesService {
   }
 
   async updateStatus(id: string, body: { status: ContentStatus }, actor: AuthenticatedUser) {
-    if (body.status === ContentStatus.PUBLISHED) {
+    const existing = await this.prisma.service.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException(`Service with ID "${id}" not found.`);
+    }
+
+    if (body.status === ContentStatus.PUBLISHED && existing.status !== ContentStatus.PUBLISHED) {
       this.requirePublish(actor);
     }
 
-    const updated = await this.prisma.service.update({
-      where: { id },
-      data: { status: body.status },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const svc = await tx.service.update({
+        where: { id },
+        data: { status: body.status },
+      });
+
+      if (body.status && body.status !== existing.status) {
+        const nextStatus = body.status;
+        await tx.serviceTranslation.updateMany({
+          where: { serviceId: id },
+          data: {
+            status: nextStatus,
+            publishedAt: nextStatus === ContentStatus.PUBLISHED ? new Date() : null,
+          },
+        });
+      }
+
+      return svc;
     });
 
     await this.audit(actor, 'service.status', id, { status: body.status });
@@ -1200,7 +1293,58 @@ export class ServicesService {
     return this.prisma.serviceCategory.delete({ where: { id } });
   }
 
-  // ───────────────────────── Object Mapping Helpers ─────────────────────────
+  private async syncTechnologies(
+    tx: Prisma.TransactionClient,
+    serviceId: string,
+    rawTechs: unknown[],
+  ) {
+    const techNames = (Array.isArray(rawTechs) ? rawTechs : [])
+      .map((t) => {
+        if (typeof t === 'string') return t.trim();
+        if (t && typeof t === 'object') {
+          const obj = t as Record<string, unknown>;
+          return String(obj.name || obj.slug || '').trim();
+        }
+        return '';
+      })
+      .filter(Boolean);
+
+    await tx.serviceTechnology.deleteMany({ where: { serviceId } });
+
+    for (const name of techNames) {
+      const techSlug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'tech';
+
+      const tech = await tx.technology.upsert({
+        where: { slug: techSlug },
+        create: {
+          name,
+          slug: techSlug,
+          isPublic: true,
+        },
+        update: {
+          name,
+        },
+      });
+
+      await tx.serviceTechnology.upsert({
+        where: {
+          serviceId_technologyId: {
+            serviceId,
+            technologyId: tech.id,
+          },
+        },
+        create: {
+          serviceId,
+          technologyId: tech.id,
+        },
+        update: {},
+      });
+    }
+  }
 
   private toPublicSummary(s: ServiceRow) {
     const title = s.title || s.name || s.slug;
@@ -1219,7 +1363,8 @@ export class ServicesService {
       thumbnailImage: s.thumbnailImage || s.thumbnailUrl || null,
       thumbnailUrl: s.thumbnailUrl || s.thumbnailImage || null,
       serviceType: s.serviceType || 'Custom Engineering',
-      brandColor: s.brandColor || '#2563EB',
+      brandColor: s.brandColor || '#087FC4',
+      primaryColor: s.brandColor || '#087FC4',
       isFeatured: s.isFeatured ?? false,
       servicesPageOrder: s.servicesPageOrder ?? s.sortOrder ?? 0,
       homepageOrder: s.homepageOrder ?? 0,
@@ -1266,7 +1411,8 @@ export class ServicesService {
       ourApproachSummary: s.ourApproachSummary || s.approach || '',
       approach: s.approach || s.ourApproachSummary || '',
       serviceType: s.serviceType || 'Custom Engineering',
-      brandColor: s.brandColor || '#2563EB',
+      brandColor: s.brandColor || '#087FC4',
+      primaryColor: s.brandColor || '#087FC4',
       icon: s.icon || 'Code2',
       coverImage: s.coverImage || s.coverImageUrl || null,
       coverImageUrl: s.coverImageUrl || s.coverImage || null,
@@ -1288,7 +1434,21 @@ export class ServicesService {
         slug: t.technology?.slug,
         category: t.technology?.category,
       })),
-      caseStudies: s.caseStudies || [],
+      caseStudies: (s.caseStudies || []).map((rawCs: unknown) => {
+        const cs = (rawCs && typeof rawCs === 'object' ? rawCs : {}) as Record<string, unknown>;
+        const translations = Array.isArray(cs.translations)
+          ? (cs.translations as Array<{ locale?: string; title?: string; summary?: string }>)
+          : [];
+        const tr = translations[0];
+        return {
+          id: cs.id,
+          slug: cs.slug,
+          title: tr?.title ?? cs.slug,
+          summary: tr?.summary ?? null,
+          metrics: cs.metrics,
+          isFeatured: cs.isFeatured,
+        };
+      }),
       relatedServices: related,
       availableLocales: ['en', 'bn'],
       seo: {

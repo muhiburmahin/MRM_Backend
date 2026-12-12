@@ -8,5 +8,6 @@ import { DatabaseModule } from '../../../database/database.module';
   imports: [DatabaseModule],
   controllers: [TestimonialsController, AdminTestimonialsController],
   providers: [TestimonialsService],
+  exports: [TestimonialsService],
 })
 export class TestimonialsModule {}

@@ -220,6 +220,46 @@ ${escapeHtml(lead.message)}
   }
 
   /**
+   * Newsletter double opt-in confirmation email. Safe execution: Never throws.
+   */
+  async sendNewsletterConfirmation(email: string, confirmUrl: string): Promise<boolean> {
+    if (!this.cfg.enabled) {
+      return false;
+    }
+
+    const subject = 'Confirm your MRM InfoTech newsletter subscription';
+    const text = [
+      'Hello,',
+      '',
+      'Thank you for subscribing to the MRM InfoTech newsletter.',
+      '',
+      `Please confirm your subscription by opening this link: ${confirmUrl}`,
+      '',
+      'If you did not request this, please ignore this email.',
+      '',
+      'Best regards,',
+      'MRM InfoTech Team',
+      'https://mrminfotech.com',
+    ].join('\n');
+
+    const html = `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><title>Confirm subscription</title></head>
+<body style="font-family: sans-serif; color: #0B1E3B; padding: 24px;">
+  <p>Hello,</p>
+  <p>Thank you for subscribing to the MRM InfoTech newsletter.</p>
+  <p><a href="${confirmUrl}" style="color: #087FC4; font-weight: bold;">Click here to confirm your subscription</a></p>
+  <p>If you did not request this, please ignore this email.</p>
+  <p>Best regards,<br><strong>MRM InfoTech Team</strong><br><a href="https://mrminfotech.com">https://mrminfotech.com</a></p>
+</body>
+</html>
+    `.trim();
+
+    return this.safeSend({ to: email, subject, text, html }, 'newsletter-confirm');
+  }
+
+  /**
    * Sends a password reset token to the requested user.
    * Safe execution: Never throws.
    */

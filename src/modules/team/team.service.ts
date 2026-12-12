@@ -64,6 +64,7 @@ export class TeamService {
     const where: Prisma.TeamMemberWhereInput = {
       isActive: true,
       isPublic: true,
+      consentAt: { not: null },
       ...(query.department
         ? { department: { equals: query.department, mode: 'insensitive' as const } }
         : {}),
@@ -356,6 +357,7 @@ export class TeamService {
         slug: true,
         email: true,
         showEmail: true,
+        socialLinks: true,
         isPublic: true,
         consentAt: true,
         translations: { select: { locale: true } },
@@ -392,6 +394,30 @@ export class TeamService {
       dto.consentGiven = true;
     }
     const consent = this.resolveConsent(cur, dto);
+
+    // Merge linkedinUrl/githubUrl into socialLinks if socialLinks is undefined
+    let resolvedSocialLinks = dto.socialLinks;
+    if (
+      resolvedSocialLinks === undefined &&
+      (dto.linkedinUrl !== undefined || dto.githubUrl !== undefined)
+    ) {
+      const existingSocial = sanitizeSocialLinks(cur.socialLinks);
+      if (dto.linkedinUrl !== undefined) {
+        if (dto.linkedinUrl && isHttpsUrl(dto.linkedinUrl)) {
+          existingSocial.linkedin = dto.linkedinUrl;
+        } else if (dto.linkedinUrl === null || dto.linkedinUrl === '') {
+          delete existingSocial.linkedin;
+        }
+      }
+      if (dto.githubUrl !== undefined) {
+        if (dto.githubUrl && isHttpsUrl(dto.githubUrl)) {
+          existingSocial.github = dto.githubUrl;
+        } else if (dto.githubUrl === null || dto.githubUrl === '') {
+          delete existingSocial.github;
+        }
+      }
+      resolvedSocialLinks = existingSocial;
+    }
 
     // Publishing, or changing anything visible about an already-public profile, needs the publish permission.
     const visibleChange =
@@ -439,7 +465,9 @@ export class TeamService {
               : {}),
             ...(dto.showEmail !== undefined ? { showEmail: dto.showEmail } : {}),
             ...(dto.photoId !== undefined ? { photoId: dto.photoId ?? null } : {}),
-            ...(dto.socialLinks !== undefined ? { socialLinks: asJson(dto.socialLinks) } : {}),
+            ...(resolvedSocialLinks !== undefined
+              ? { socialLinks: asJson(resolvedSocialLinks) }
+              : {}),
             ...(dto.joinedAt !== undefined ? { joinedAt: dto.joinedAt } : {}),
             ...(consent.isPublic !== undefined ? { isPublic: consent.isPublic } : {}),
             ...(consent.consentAt !== undefined ? { consentAt: consent.consentAt } : {}),
@@ -561,7 +589,7 @@ export class TeamService {
 
   /** Single definition of "publicly visible member": listed AND consent recorded. */
   private publicMember() {
-    return { isPublic: true, consentAt: { not: null } };
+    return { isActive: true, isPublic: true, consentAt: { not: null } };
   }
 
   private publicWhere(locale: string, q?: string, department?: string) {

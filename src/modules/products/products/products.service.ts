@@ -62,12 +62,12 @@ export class ProductsService {
           }
         : query.placement === 'nav'
           ? {
-              status: { in: [ContentStatus.PUBLISHED, ContentStatus.DRAFT] },
+              status: ContentStatus.PUBLISHED,
               showInNavDropdown: true,
             }
           : query.placement === 'catalog'
             ? {
-                status: { in: [ContentStatus.PUBLISHED, ContentStatus.DRAFT] },
+                status: ContentStatus.PUBLISHED,
                 showOnProductsPage: true,
               }
             : {
@@ -218,6 +218,15 @@ export class ProductsService {
             ]
           : []),
         ...(query.status ? [{ status: query.status as ContentStatus }] : []),
+        ...(query.isPublished !== undefined
+          ? [
+              {
+                translations: query.isPublished
+                  ? { some: { status: ContentStatus.PUBLISHED } }
+                  : { none: { status: ContentStatus.PUBLISHED } },
+              },
+            ]
+          : []),
         ...(query.stage ? [{ stage: query.stage as LaunchStage }] : []),
         ...(query.category
           ? [
@@ -233,6 +242,7 @@ export class ProductsService {
     const [
       items,
       total,
+      allTotal,
       totalPublished,
       totalDraft,
       totalFeatured,
@@ -261,6 +271,7 @@ export class ProductsService {
         take: query.limit,
       }),
       this.prisma.product.count({ where }),
+      this.prisma.product.count(),
       this.prisma.product.count({ where: { status: ContentStatus.PUBLISHED } }),
       this.prisma.product.count({ where: { status: ContentStatus.DRAFT } }),
       this.prisma.product.count({ where: { isFeatured: true } }),
@@ -275,7 +286,7 @@ export class ProductsService {
     return {
       data: items.map((product) => this.toAdmin(product)),
       kpi: {
-        total: totalPublished + totalDraft + totalArchived,
+        total: allTotal,
         published: totalPublished,
         draft: totalDraft,
         featured: totalFeatured,
@@ -917,8 +928,10 @@ export class ProductsService {
           }
 
           case 'visibility': {
+            const existing = await this.findOneAdmin(id);
             if (
               data.status === ContentStatus.PUBLISHED &&
+              existing.status !== ContentStatus.PUBLISHED &&
               !actor.permissions.includes(PUBLISH_PERMISSION)
             ) {
               throw new ForbiddenException('Publishing a product requires product:publish');
@@ -942,6 +955,17 @@ export class ProductsService {
                 featuredOrder: data.featuredOrder,
               },
             });
+
+            if (data.status && data.status !== existing.status) {
+              const nextStatus = data.status as ContentStatus;
+              await tx.productTranslation.updateMany({
+                where: { productId: id },
+                data: {
+                  status: nextStatus,
+                  publishedAt: nextStatus === ContentStatus.PUBLISHED ? new Date() : null,
+                },
+              });
+            }
             break;
           }
 
@@ -1142,19 +1166,37 @@ export class ProductsService {
     body: { status: ContentStatus; stage?: LaunchStage },
     actor: AuthenticatedUser,
   ) {
+    const existing = await this.findOneAdmin(id);
+
     if (
       body.status === ContentStatus.PUBLISHED &&
+      existing.status !== ContentStatus.PUBLISHED &&
       !actor.permissions.includes(PUBLISH_PERMISSION)
     ) {
       throw new ForbiddenException('Publishing a product requires product:publish');
     }
 
-    const updated = await this.prisma.product.update({
-      where: { id },
-      data: {
-        status: body.status,
-        ...(body.stage ? { stage: body.stage } : {}),
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const prod = await tx.product.update({
+        where: { id },
+        data: {
+          status: body.status,
+          ...(body.stage ? { stage: body.stage } : {}),
+        },
+      });
+
+      if (body.status && body.status !== existing.status) {
+        const nextStatus = body.status;
+        await tx.productTranslation.updateMany({
+          where: { productId: id },
+          data: {
+            status: nextStatus,
+            publishedAt: nextStatus === ContentStatus.PUBLISHED ? new Date() : null,
+          },
+        });
+      }
+
+      return prod;
     });
 
     return { success: true, status: updated.status, stage: updated.stage };
@@ -1298,7 +1340,24 @@ export class ProductsService {
       links: product.links || [],
       demonstrations: product.demonstrations || [],
       faqs: product.productFaqs || [],
-      caseStudies: product.caseStudies || [],
+      caseStudies: (product.caseStudies || []).map((rawCs: unknown) => {
+        const cs = (rawCs && typeof rawCs === 'object' ? rawCs : {}) as Record<string, unknown>;
+        const translations = Array.isArray(cs.translations)
+          ? (cs.translations as Array<{ locale?: string; title?: string; summary?: string }>)
+          : [];
+        const tr =
+          locales.map((l) => translations.find((t) => t.locale === l)).find(Boolean) ??
+          translations[0];
+        return {
+          id: cs.id,
+          slug: cs.slug,
+          title: tr?.title ?? cs.slug,
+          summary: tr?.summary ?? null,
+          isFeatured: cs.isFeatured,
+          projectWorkStatus: cs.projectWorkStatus,
+          metrics: cs.metrics,
+        };
+      }),
       liveUrl: product.liveUrl || product.productSiteUrl || product.demoUrl || null,
       isFeatured: product.isFeatured ?? false,
       allowPublicDetail: product.allowPublicDetail ?? true,
@@ -1309,6 +1368,15 @@ export class ProductsService {
       enableCaseStudies: product.enableCaseStudies ?? true,
       enableDemos: product.enableDemos ?? true,
       enableFaq: product.enableFaq ?? true,
+      seoTitle: product.seoTitle || title,
+      seoDescription: product.seoDescription || product.shortDescription || description,
+      seoKeywords: product.seoKeywords,
+      canonicalUrl: product.canonicalUrl,
+      ogTitle: product.ogTitle || title,
+      ogDescription: product.ogDescription || description,
+      ogImage: product.ogImage || product.mediaItems?.[0]?.url || product.images?.[0],
+      twitterImage: product.twitterImage || product.ogImage,
+      noIndex: product.noIndex,
       seo: {
         seoTitle: product.seoTitle || title,
         seoDescription: product.seoDescription || product.shortDescription || description,

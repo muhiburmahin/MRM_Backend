@@ -20,6 +20,12 @@ export class ServiceLocaleQueryDto {
   @IsOptional()
   @Matches(LOCALE_RE)
   locale?: string;
+
+  @ApiPropertyOptional({ description: 'Preview hint (ignored on public route)' })
+  @IsOptional()
+  @ToBoolean()
+  @IsIn([true, false])
+  preview?: boolean;
 }
 
 export class ServiceSlugParamDto {

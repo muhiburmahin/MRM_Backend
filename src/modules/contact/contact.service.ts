@@ -69,12 +69,22 @@ export class ContactService {
     if (dto.consentGiven !== true) {
       throw new BadRequestException('Consent to be contacted is required');
     }
+    if (dto.website && dto.website.trim() !== '') {
+      // বট মনে করে চুপচাপ সফল উত্তর দিন — বটকে শেখাবেন না কোন ফিল্ড ধরা পড়েছে।
+      this.logger.warn(`Spam honeypot filled for contact from ${dto.email}`);
+      return {
+        message: 'Thank you for contacting us. We will get back to you soon.',
+        ref: 'LD-SPAM',
+        referenceNumber: 'LD-SPAM',
+      };
+    }
     const timestamp = new Date();
     const datePart = timestamp.toISOString().slice(0, 10).replace(/-/g, '');
     const ref = `LD-${datePart}-${randomBytes(6).toString('hex').toUpperCase()}`;
 
+    let lead: { id: string };
     try {
-      await this.prisma.lead.create({
+      lead = await this.prisma.lead.create({
         data: {
           ref,
           type: 'GENERAL',
@@ -93,9 +103,9 @@ export class ContactService {
       );
     }
 
-    // Trigger asynchronous, non-blocking email notifications
-    // Even if email delivery fails, the lead record remains preserved in the database.
-    await this.mail.notifyNewLead({
+    // Mail কখনো lead submission ফেল করাবে না — lead আগেই DB-তে আছে।
+    // কিন্তু ফলাফল EmailLog-এ লিখতে হবে, যাতে অ্যাডমিন দেখতে পায়।
+    const notified = await this.mail.notifyNewLead({
       ref,
       name: dto.name,
       email: dto.email,
@@ -104,11 +114,18 @@ export class ContactService {
       message: dto.message,
       type: 'GENERAL',
     });
-    await this.mail.sendCustomerConfirmation({
+    const confirmed = await this.mail.sendCustomerConfirmation({
       ref,
       name: dto.name,
       email: dto.email,
     });
+    await this.logMailResult(lead.id, 'lead_notification', dto.email, notified);
+    await this.logMailResult(lead.id, 'auto_reply', dto.email, confirmed);
+    if (!notified) {
+      this.logger.error(
+        `LEAD MAIL FAILED ref=${ref} email=${dto.email} — check SMTP / MAIL_ENABLED. Lead is saved in DB.`,
+      );
+    }
 
     return {
       message: 'Thank you for contacting us. We will get back to you soon.',
@@ -120,6 +137,15 @@ export class ContactService {
   async createProjectLead(dto: StartProjectDto) {
     if (dto.consentGiven !== true) {
       throw new BadRequestException('Consent to be contacted is required');
+    }
+    if (dto.website && dto.website.trim() !== '') {
+      this.logger.warn(`Spam honeypot filled for project lead from ${dto.email}`);
+      return {
+        message:
+          'Thank you for your project inquiry. Our team will review your requirements and reach out shortly.',
+        ref: 'LD-SPAM',
+        referenceNumber: 'LD-SPAM',
+      };
     }
     const timestamp = new Date();
     const datePart = timestamp.toISOString().slice(0, 10).replace(/-/g, '');
@@ -143,8 +169,9 @@ export class ContactService {
       }
     }
 
+    let lead: { id: string };
     try {
-      await this.prisma.lead.create({
+      lead = await this.prisma.lead.create({
         data: {
           ref,
           type: 'PROJECT',
@@ -170,7 +197,7 @@ export class ContactService {
       );
     }
 
-    await this.mail.notifyNewLead({
+    const notified = await this.mail.notifyNewLead({
       ref,
       name: dto.name,
       email: dto.email,
@@ -180,11 +207,18 @@ export class ContactService {
       message: `${dto.message}\n\nBudget: ${dto.budgetRange || 'Not specified'}\nTimeline: ${dto.timeline || 'Not specified'}`,
       type: 'PROJECT_PROPOSAL',
     });
-    await this.mail.sendCustomerConfirmation({
+    const confirmed = await this.mail.sendCustomerConfirmation({
       ref,
       name: dto.name,
       email: dto.email,
     });
+    await this.logMailResult(lead.id, 'lead_notification', dto.email, notified);
+    await this.logMailResult(lead.id, 'auto_reply', dto.email, confirmed);
+    if (!notified) {
+      this.logger.error(
+        `LEAD MAIL FAILED ref=${ref} email=${dto.email} — check SMTP / MAIL_ENABLED. Lead is saved in DB.`,
+      );
+    }
 
     return {
       message:
@@ -295,5 +329,27 @@ export class ContactService {
         },
       });
     });
+  }
+
+  private async logMailResult(leadId: string, kind: string, to: string, ok: boolean): Promise<void> {
+    const masked = to.replace(/(^.).*(@.*$)/, '$1***$2');
+    try {
+      await this.prisma.emailLog.create({
+        data: {
+          leadId,
+          kind,
+          toMasked: masked,
+          status: ok ? 'SENT' : 'FAILED',
+          error: ok
+            ? null
+            : 'Mail transport returned false — check MAIL_ENABLED / SMTP credentials',
+        },
+      });
+    } catch (e) {
+      // EmailLog লেখা ফেল করলেও lead submission ফেল করাবে না — শুধু লগ করুন।
+      this.logger.warn(
+        `Failed to write EmailLog for lead=${leadId} kind=${kind}: ${(e as Error).message}`,
+      );
+    }
   }
 }

@@ -9,7 +9,7 @@ ALTER TABLE "Testimonial" ADD CONSTRAINT testimonial_trust CHECK (
 ALTER TABLE "TrustBadge" ADD CONSTRAINT badge_trust CHECK (
   ("isVerified" = false OR length(btrim(coalesce("evidenceNote",''))) > 0) AND ("showOnSite" = false OR "isVerified" = true));
 ALTER TABLE "CaseStudy" ADD CONSTRAINT casestudy_trust CHECK (
-  "publishedAt" IS NULL OR ("isVerified" = true AND length(btrim(coalesce("evidenceNote",''))) > 0 AND "clientApprovedAt" IS NOT NULL));
+  "publishedAt" IS NULL OR ("isVerified" = true AND length(btrim(coalesce("evidenceNote",''))) > 0 AND ("clientId" IS NULL OR "clientApprovedAt" IS NOT NULL)));
 
 -- Pricing belongs to exactly one parent
 ALTER TABLE "PricingPlan" ADD CONSTRAINT pricing_one_parent CHECK (

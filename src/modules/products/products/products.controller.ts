@@ -24,13 +24,11 @@ export class ProductsController {
   }
 
   @Get(':slug')
-  @ApiOperation({ summary: 'Get a product by slug (supports preview=true for drafts)' })
+  @ApiOperation({ summary: 'Get a product by slug' })
   detail(
     @Param('slug') slug: string,
     @Query('locale') locale = 'en',
-    @Query('preview') preview?: string,
   ) {
-    const isPreview = preview === 'true';
-    return this.products.findPublicBySlug(slug, locale, isPreview);
+    return this.products.findPublicBySlug(slug, locale, false);
   }
 }

@@ -175,7 +175,7 @@ export class SiteSettingsService {
 
     for (const cs of caseStudies) {
       items.push({
-        path: `/case-studies/${cs.caseStudy.slug}`,
+        path: `/projects/${cs.caseStudy.slug}`,
         locale: cs.locale,
         lastModified: cs.caseStudy.publishedAt,
         type: 'case-study',

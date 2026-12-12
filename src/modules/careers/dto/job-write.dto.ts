@@ -10,6 +10,7 @@ import {
   IsEnum,
   IsOptional,
   IsString,
+  IsUrl,
   Length,
   Matches,
   MaxLength,
@@ -173,7 +174,7 @@ export class ApplyJobDto {
   @ApiPropertyOptional({ example: 'https://linkedin.com/in/johndoe or portfolio URL' })
   @IsOptional()
   @Transform(trim)
-  @IsString()
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
   @MaxLength(500)
   resumeUrl?: string;
 

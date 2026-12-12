@@ -23,11 +23,15 @@ import {
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ContentStatus } from '@prisma/client';
 import { CurrentUser, Permissions } from '../../auth/decorators/auth.decorators';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
 import { AdminQueryServicesDto } from './dto/query-services.dto';
 import { CreateServiceDto } from './dto/create-service.dto';
+import {
+  CreateServiceCategoryDto,
+  UpdateServiceCategoryDto,
+  UpdateServiceStatusDto,
+} from './dto/service-category.dto';
 import { UpdateServiceDto } from './dto/update-service.dto';
 import { ReorderServicesDto } from './dto/reorder-services.dto';
 import { UpdateServiceSectionDto } from './dto/update-service-section.dto';
@@ -54,13 +58,7 @@ export class AdminServicesController {
   @ApiOperation({ summary: 'Create a new service category' })
   createCategory(
     @Body()
-    dto: {
-      name: string;
-      slug: string;
-      description?: string;
-      icon?: string;
-      displayOrder?: number;
-    },
+    dto: CreateServiceCategoryDto,
   ) {
     return this.services.createCategory(dto);
   }
@@ -71,14 +69,7 @@ export class AdminServicesController {
   updateCategory(
     @Param('id', ParseUUIDPipe) id: string,
     @Body()
-    dto: {
-      name?: string;
-      slug?: string;
-      description?: string;
-      icon?: string;
-      displayOrder?: number;
-      isActive?: boolean;
-    },
+    dto: UpdateServiceCategoryDto,
   ) {
     return this.services.updateCategory(id, dto);
   }
@@ -104,6 +95,13 @@ export class AdminServicesController {
   })
   reorder(@Body() dto: ReorderServicesDto, @CurrentUser() actor: AuthenticatedUser) {
     return this.services.reorder(dto, actor);
+  }
+
+  @Get('preview/:slug')
+  @Permissions(P.read)
+  @ApiOperation({ summary: 'Preview a service (including drafts) by slug for authenticated admins' })
+  previewBySlug(@Param('slug') slug: string, @Query('locale') locale = 'en') {
+    return this.services.getPublicBySlug(slug, locale, true);
   }
 
   @Get(':id')
@@ -135,7 +133,7 @@ export class AdminServicesController {
   @ApiOperation({ summary: 'Quick toggle status (PUBLISHED, DRAFT, ARCHIVED)' })
   updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { status: ContentStatus },
+    @Body() body: UpdateServiceStatusDto,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
     return this.services.updateStatus(id, body, actor);
@@ -154,8 +152,21 @@ export class AdminServicesController {
     return this.services.updateSection(id, dto.section, dto.data, actor);
   }
 
-  @Put(':id')
   @Patch(':id')
+  @Permissions(P.write)
+  @ApiOperation({ summary: 'Partial update of a service record' })
+  @ApiBadRequestResponse()
+  @ApiNotFoundResponse()
+  @ApiConflictResponse()
+  patch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateServiceDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.services.update(id, dto, actor);
+  }
+
+  @Put(':id')
   @Permissions(P.write)
   @ApiOperation({ summary: 'Full update of a service record' })
   @ApiBadRequestResponse()

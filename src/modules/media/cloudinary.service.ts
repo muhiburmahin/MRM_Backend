@@ -49,6 +49,8 @@ export class CloudinaryService {
       const result: UploadApiResponse = await cloudinary.uploader.upload(filePath, {
         folder,
         resource_type: 'auto',
+        // নতুন আপলোডের অপটিমাইজড সংস্করণ আগেই বানিয়ে রাখুন (1200px-এ সীমা, auto format + quality)
+        eager: [{ fetch_format: 'auto', quality: 'auto', width: 1200, crop: 'limit' }],
       });
 
       // Attempt to clean up the temporary local file
@@ -61,7 +63,7 @@ export class CloudinaryService {
       }
 
       return {
-        url: result.secure_url,
+        url: (result as unknown as { eager?: Array<{ secure_url?: string }> }).eager?.[0]?.secure_url ?? result.secure_url,
         publicId: result.public_id,
         width: result.width,
         height: result.height,

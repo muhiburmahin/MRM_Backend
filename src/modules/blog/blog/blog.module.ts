@@ -8,5 +8,6 @@ import { DatabaseModule } from '../../../database/database.module';
   imports: [DatabaseModule],
   controllers: [BlogController, AdminBlogController],
   providers: [BlogService],
+  exports: [BlogService],
 })
 export class BlogModule {}

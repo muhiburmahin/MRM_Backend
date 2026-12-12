@@ -57,6 +57,12 @@ export class CreateContactDto {
   @IsCleanMessage()
   message: string;
 
+  @ApiPropertyOptional({ description: 'Honeypot — must stay empty. Bots fill it.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(0)
+  website?: string;
+
   @ApiProperty({
     example: true,
     description: 'Must be true to record the submitter’s explicit consent to be contacted.',

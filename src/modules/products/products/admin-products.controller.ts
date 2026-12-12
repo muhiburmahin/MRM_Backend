@@ -12,7 +12,6 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { ContentStatus, LaunchStage } from '@prisma/client';
 import { CurrentUser, Permissions } from '../../../auth/decorators/auth.decorators';
 import type { AuthenticatedUser } from '../../../auth/interfaces/authenticated-user.interface';
 import { ProductsService } from './products.service';
@@ -21,6 +20,7 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { AdminQueryProductDto } from './dto/query-product.dto';
 import { ReorderProductsDto } from './dto/reorder-products.dto';
 import { UpdateProductSectionDto } from './dto/update-product-section.dto';
+import { UpdateProductStatusDto } from './dto/update-product-status.dto';
 
 @ApiTags('admin / products')
 @ApiCookieAuth()
@@ -40,6 +40,13 @@ export class AdminProductsController {
   @ApiOperation({ summary: 'Multi-context reordering (displayOrder, homepageOrder, navOrder)' })
   reorder(@Body() dto: ReorderProductsDto, @CurrentUser() actor: AuthenticatedUser) {
     return this.products.reorder(dto, actor);
+  }
+
+  @Get('preview/:slug')
+  @Permissions('product:read')
+  @ApiOperation({ summary: 'Preview a product (including drafts) by slug for authenticated admins' })
+  previewBySlug(@Param('slug') slug: string, @Query('locale') locale = 'en') {
+    return this.products.findPublicBySlug(slug, locale, true);
   }
 
   @Get(':id')
@@ -68,7 +75,7 @@ export class AdminProductsController {
   @ApiOperation({ summary: 'Quick status and stage toggle' })
   updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() body: { status: ContentStatus; stage?: LaunchStage },
+    @Body() body: UpdateProductStatusDto,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
     return this.products.updateStatus(id, body, actor);
@@ -86,9 +93,19 @@ export class AdminProductsController {
   }
 
   @Patch(':id')
+  @Permissions('product:write')
+  @ApiOperation({ summary: 'Partial update of a product record' })
+  patch(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateProductDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.products.update(id, dto, actor);
+  }
+
   @Put(':id')
   @Permissions('product:write')
-  @ApiOperation({ summary: 'Update complete product record' })
+  @ApiOperation({ summary: 'Full update of a product record' })
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductDto,

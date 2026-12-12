@@ -351,9 +351,9 @@ async function seedSystemData(): Promise<void> {
           isPublic: true,
           value: {
             name: 'MRM InfoTech',
-            legalName: 'MRM InfoTech Ltd.',
+            legalName: 'MRM InfoTech',
             tagline: 'IDEAS • PRODUCTS • IMPACT',
-            email: 'contact@mrminfotech.com',
+            email: 'contact.mrminfotech@gmail.com',
             phone: '+8801700000000',
             website: 'https://mrminfotech.com',
             description:
@@ -368,9 +368,9 @@ async function seedSystemData(): Promise<void> {
           isPublic: true,
           value: {
             name: 'MRM InfoTech',
-            legalName: 'MRM InfoTech Ltd.',
+            legalName: 'MRM InfoTech',
             tagline: 'IDEAS • PRODUCTS • IMPACT',
-            email: 'contact@mrminfotech.com',
+            email: 'contact.mrminfotech@gmail.com',
             phone: '+8801700000000',
             website: 'https://mrminfotech.com',
             description:

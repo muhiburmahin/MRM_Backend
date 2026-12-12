@@ -74,6 +74,12 @@ export class StartProjectDto {
   @IsCleanMessage()
   message!: string;
 
+  @ApiPropertyOptional({ description: 'Honeypot — must stay empty. Bots fill it.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(0)
+  website?: string;
+
   @ApiProperty({
     example: true,
     description: 'Must be true to record explicit consent to be contacted regarding this project.',

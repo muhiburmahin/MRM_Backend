@@ -9,6 +9,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
 import { RequestTimingInterceptor } from './common/interceptors/request-timing.interceptor';
 import { PublicCacheInterceptor } from './common/interceptors/public-cache.interceptor';
+import { PublicMemoryCacheService } from './common/cache/public-memory-cache.service';
 import { REQUEST_ID_HEADER } from './common/constants/api.constants';
 import { AppConfigModule } from './config/app-config.module';
 import { AppConfigService } from './config/app-config.service';
@@ -29,6 +30,9 @@ import { ServicesModule } from './modules/services/services.module';
 import { SiteSettingsModule } from './modules/site-settings/site-settings/site-settings.module';
 import { TeamModule } from './modules/team/team.module';
 import { TestimonialsModule } from './modules/testimonials/testimonials/testimonials.module';
+import { ThemesModule } from './modules/themes/themes.module';
+import { SubscribersModule } from './modules/subscribers/subscribers.module';
+import { HomepageModule } from './modules/homepage/homepage.module';
 
 const SAFE_REQUEST_ID = /^[\w-]{8,64}$/; // reject anything that could pollute logs
 
@@ -104,10 +108,14 @@ const SAFE_REQUEST_ID = /^[\w-]{8,64}$/; // reject anything that could pollute l
     SiteSettingsModule,
     TeamModule,
     TestimonialsModule,
+    ThemesModule,
+    SubscribersModule,
+    HomepageModule,
     HealthModule,
   ],
   controllers: [AppController],
   providers: [
+    PublicMemoryCacheService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_INTERCEPTOR, useClass: TimeoutInterceptor },

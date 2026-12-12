@@ -34,6 +34,7 @@ import { MediaKind } from '@prisma/client';
 import { CurrentUser, Permissions } from '../../auth/decorators/auth.decorators';
 import { SkipRequestTimeout } from '../../common/decorators/timeout.decorator';
 import type { AuthenticatedUser } from '../../auth/interfaces/authenticated-user.interface';
+import { validateUploadedFile } from '../../common/utils/file-security.util';
 import { MediaService } from './media.service';
 import { CloudinaryService } from './cloudinary.service';
 import { QueryMediaDto } from './dto/query-media.dto';
@@ -122,6 +123,18 @@ export class MediaController {
     if (!file) {
       throw new BadRequestException('File is required in "file" form field');
     }
+    try {
+      validateUploadedFile(file);
+    } catch (err) {
+      if (file.path && fs.existsSync(file.path)) {
+        try {
+          fs.unlinkSync(file.path);
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      throw err;
+    }
     const kind = ALLOWED_MIME_TYPES[file.mimetype] ?? MediaKind.OTHER;
     let alt: unknown = undefined;
     if (dto.alt) {
@@ -204,6 +217,18 @@ export class MediaController {
 
     const items = await Promise.all(
       files.map(async (file) => {
+        try {
+          validateUploadedFile(file);
+        } catch (err) {
+          if (file.path && fs.existsSync(file.path)) {
+            try {
+              fs.unlinkSync(file.path);
+            } catch {
+              // ignore cleanup errors
+            }
+          }
+          throw err;
+        }
         const kind = ALLOWED_MIME_TYPES[file.mimetype] ?? MediaKind.OTHER;
         const alt = { en: file.originalname };
         let storageKey = `uploads/${file.filename}`;

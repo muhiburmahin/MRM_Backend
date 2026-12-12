@@ -42,6 +42,8 @@ export class BlogService {
       this.prisma.post.findMany({
         where,
         include: {
+          category: true,
+          tags: { include: { tag: true } },
           translations: {
             where: {
               locale: { in: locales },
@@ -73,7 +75,14 @@ export class BlogService {
         status: ContentStatus.PUBLISHED,
         publishedAt: { lte: now },
       },
-      include: { post: true },
+      include: {
+        post: {
+          include: {
+            category: true,
+            tags: { include: { tag: true } },
+          },
+        },
+      },
     });
     const translation = locales
       .map((localeCode) => translations.find((item) => item.locale === localeCode))
@@ -280,6 +289,8 @@ export class BlogService {
   private publicPost(
     post: Pick<Post, 'id' | 'key' | 'readingMinutes' | 'isFeatured'> & {
       translations: PostTranslation[];
+      category?: { id: string; slug: string; i18n?: unknown } | null;
+      tags?: Array<{ tag: { id: string; slug: string; i18n?: unknown } }>;
     },
     locales: string[],
     selected?: PostTranslation,
@@ -291,11 +302,43 @@ export class BlogService {
         .map((locale) => post.translations.find((item) => item.locale === locale))
         .find(Boolean);
     if (!translation) throw new NotFoundException('Post not found');
+
+    const primaryLocale = locales[0] || 'en';
+    let categoryName = post.category?.slug || '';
+    if (post.category?.i18n && typeof post.category.i18n === 'object') {
+      const i18n = post.category.i18n as Record<string, { name?: string }>;
+      categoryName = i18n[primaryLocale]?.name || i18n['en']?.name || post.category.slug;
+    }
+
+    const category = post.category
+      ? {
+          id: post.category.id,
+          slug: post.category.slug,
+          name: categoryName,
+        }
+      : null;
+
+    const tags = (post.tags || []).map(({ tag }) => {
+      let tagName = tag.slug;
+      if (tag.i18n && typeof tag.i18n === 'object') {
+        const i18n = tag.i18n as Record<string, { name?: string }>;
+        tagName = i18n[primaryLocale]?.name || i18n['en']?.name || tag.slug;
+      }
+      return {
+        id: tag.id,
+        slug: tag.slug,
+        name: tagName,
+      };
+    });
+
     return {
       id: post.id,
       slug: translation.slug,
       title: translation.title,
       excerpt: translation.excerpt,
+      category,
+      categoryName,
+      tags,
       ...(includeBody && { body: translation.body }),
       publishedAt: translation.publishedAt,
       readingMinutes: post.readingMinutes,
