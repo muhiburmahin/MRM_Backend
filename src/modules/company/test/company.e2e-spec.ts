@@ -54,7 +54,7 @@ describe('Company profile PATCH empty-value semantics (regression)', () => {
     auditLog: { create: jest.fn() },
   };
   const service = new CompanyService(prisma as unknown as PrismaService);
-  const stored = { name: 'MRM', tagline: 'Old tagline', description: 'Old demo text', phone: '+8801711111111' };
+  const stored = { name: 'MRM', tagline: 'Old tagline', description: 'Old demo text', phone: '+8801700000000' };
 
   beforeEach(() => {
     jest.clearAllMocks();

@@ -58,7 +58,7 @@ export class CreateJobDto {
   @IsEnum(EmploymentType)
   type: EmploymentType = EmploymentType.FULL_TIME;
 
-  @ApiPropertyOptional({ example: 'Sylhet, Bangladesh' })
+  @ApiPropertyOptional({ example: 'Dhaka, Bangladesh' })
   @IsOptional()
   @Transform(trim)
   @IsString()
@@ -165,7 +165,7 @@ export class ApplyJobDto {
   @MaxLength(254)
   email!: string;
 
-  @ApiPropertyOptional({ example: '+8801XXXXXXXXX' })
+  @ApiPropertyOptional({ example: '+8801700000000' })
   @IsOptional()
   @Transform(trim)
   @Matches(/^\+?[0-9\s\-()]{6,20}$/, { message: 'phone must be a valid phone number' })

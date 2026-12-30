@@ -30,6 +30,7 @@ import { ServicesModule } from './modules/services/services.module';
 import { SiteSettingsModule } from './modules/site-settings/site-settings/site-settings.module';
 import { TeamModule } from './modules/team/team.module';
 import { TestimonialsModule } from './modules/testimonials/testimonials/testimonials.module';
+import { ThemesModule } from './modules/themes/themes.module';
 import { SubscribersModule } from './modules/subscribers/subscribers.module';
 import { HomepageModule } from './modules/homepage/homepage.module';
 
@@ -107,6 +108,7 @@ const SAFE_REQUEST_ID = /^[\w-]{8,64}$/; // reject anything that could pollute l
     SiteSettingsModule,
     TeamModule,
     TestimonialsModule,
+    ThemesModule,
     SubscribersModule,
     HomepageModule,
     HealthModule,

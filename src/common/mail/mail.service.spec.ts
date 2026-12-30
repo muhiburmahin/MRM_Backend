@@ -46,7 +46,7 @@ describe('MailService', () => {
       ref: 'LD-20261031-112233',
       name: 'John Doe',
       email: 'john@example.com',
-      phone: '+8801711111111',
+      phone: '+8801700000000',
       message: 'Interested in EduManage BD',
       type: 'GENERAL',
     });

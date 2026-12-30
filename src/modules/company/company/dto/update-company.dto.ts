@@ -108,14 +108,14 @@ export class UpdateCompanyDto {
   @MaxLength(254)
   supportEmail?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: '+8801XXXXXXXXX' })
+  @ApiPropertyOptional({ nullable: true, example: '+8801700000000' })
   @IsOptional()
   @Transform(trim)
   @ValidateIf((_o, v) => v !== null && v !== undefined)
   @Matches(/^\+?[0-9\s\-()]{6,20}$/, { message: 'phone must be a valid phone number' })
   phone?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, example: '+8801XXXXXXXXX' })
+  @ApiPropertyOptional({ nullable: true, example: '+8801700000000' })
   @IsOptional()
   @Transform(trim)
   @ValidateIf((_o, v) => v !== null && v !== undefined)

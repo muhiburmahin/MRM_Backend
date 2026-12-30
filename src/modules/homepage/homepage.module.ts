@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { CompanyModule } from '../company/company/company.module';
+import { BlogModule } from '../blog/blog/blog.module';
 import { FaqsModule } from '../faqs/faqs/faqs.module';
 import { ProductsModule } from '../products/products/products.module';
 import { ProjectsModule } from '../projects/projects.module';
 import { ServicesModule } from '../services/services.module';
-import { SiteSettingsModule } from '../site-settings/site-settings/site-settings.module';
 import { TeamModule } from '../team/team.module';
+import { TestimonialsModule } from '../testimonials/testimonials/testimonials.module';
 import { HomepageController } from './homepage.controller';
 import { HomepageService } from './homepage.service';
 
@@ -14,10 +14,10 @@ import { HomepageService } from './homepage.service';
     ProductsModule,
     ServicesModule,
     ProjectsModule,
-    FaqsModule,
-    CompanyModule,
-    SiteSettingsModule,
     TeamModule,
+    BlogModule,
+    FaqsModule,
+    TestimonialsModule,
   ],
   controllers: [HomepageController],
   providers: [HomepageService],

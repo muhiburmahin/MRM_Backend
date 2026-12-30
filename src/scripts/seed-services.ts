@@ -312,7 +312,7 @@ async function main() {
         {
           title: 'API Development & Integration',
           shortDesc:
-            'Robust REST APIs with OpenAPI/Swagger documentation and rate limiting.',
+            'Robust REST and GraphQL APIs with OpenAPI/Swagger documentation and rate limiting.',
         },
         {
           title: 'Database-Driven Applications',
@@ -335,8 +335,8 @@ async function main() {
           desc: 'No vendor lock-in; your company retains full rights to the code and data.',
         },
         {
-          title: 'Security-First Engineering',
-          desc: 'Argon2 password hashing, strict input validation, and encrypted backups.',
+          title: 'Enterprise Bank-Grade Security',
+          desc: 'OWASP Top 10 compliance, Argon2 password hashing, and encrypted backups.',
         },
         {
           title: 'High-Throughput Concurrency',
