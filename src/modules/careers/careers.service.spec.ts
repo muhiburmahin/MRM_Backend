@@ -87,7 +87,7 @@ describe('CareersService', () => {
         {
           slug: 'lead-architect',
           type: EmploymentType.FULL_TIME,
-          location: 'Dhaka',
+          location: 'Sylhet',
           isRemote: true,
           isOpen: true,
           closesAt: null,
@@ -113,7 +113,7 @@ describe('CareersService', () => {
       prisma.jobPosting.findFirst.mockResolvedValue({
         slug: 'lead-architect',
         type: EmploymentType.FULL_TIME,
-        location: 'Dhaka',
+        location: 'Sylhet',
         isRemote: true,
         isOpen: true,
         applyEmail: 'jobs@mrm.com',
@@ -153,7 +153,7 @@ describe('CareersService', () => {
       const result = await service.apply('lead-architect', {
         name: 'Rahim',
         email: 'rahim@example.com',
-        phone: '+8801700000000',
+        phone: '+8801711111111',
         resumeUrl: 'https://linkedin.com/in/rahim',
         coverLetter: 'I would like to apply.',
         consentGiven: true,

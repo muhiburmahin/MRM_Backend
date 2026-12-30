@@ -1,18 +1,16 @@
 import { Injectable } from '@nestjs/common';
-import { BlogService } from '../blog/blog/blog.service';
+import { CompanyService } from '../company/company/company.service';
 import { FaqsService } from '../faqs/faqs/faqs.service';
 import { ProductsService } from '../products/products/products.service';
 import { ProjectsService } from '../projects/projects.service';
 import { ServicesService } from '../services/services.service';
+import { SiteSettingsService } from '../site-settings/site-settings/site-settings.service';
 import { TeamService } from '../team/team.service';
-import { TestimonialsService } from '../testimonials/testimonials/testimonials.service';
 
 /**
- * One call for the public homepage. Reuses the exact same public list
- * methods (same filters, same published-only rules) as the 7 separate
- * endpoints — no new query logic, no new data rules.
- * Limits match what page.tsx actually renders: projects 6, team 4, blog 3.
- * products/services/faqs/testimonials keep their existing defaults.
+ * Aggregated public homepage payload feeding ONLY the 8 editorial sections:
+ * Hero, Two Doors, Selected Work (up to 4), Services Index (top 6),
+ * Own Products (EduManage BD + MediSheba BD), Process, Founder Strip, FAQ (3) + Final CTA.
  */
 @Injectable()
 export class HomepageService {
@@ -20,10 +18,10 @@ export class HomepageService {
     private readonly products: ProductsService,
     private readonly services: ServicesService,
     private readonly projects: ProjectsService,
-    private readonly team: TeamService,
-    private readonly blog: BlogService,
     private readonly faqs: FaqsService,
-    private readonly testimonials: TestimonialsService,
+    private readonly company: CompanyService,
+    private readonly siteSettings: SiteSettingsService,
+    private readonly team: TeamService,
   ) {}
 
   private unwrap<T>(result: unknown): T[] {
@@ -35,25 +33,41 @@ export class HomepageService {
   }
 
   async getHomepage(locale = 'en') {
-    const [products, services, projects, team, blog, faqs, testimonials] =
+    const [productsRes, servicesRes, projectsRes, faqsRes, company, settingsRes, teamRes] =
       await Promise.all([
-        this.products.listPublic({ placement: 'homepage', locale } as never),
-        this.services.listPublic({ placement: 'homepage', locale } as never),
-        this.projects.listPublic({ locale, page: 1, limit: 6 } as never),
-        this.team.listPublic({ locale, page: 1, limit: 4 } as never),
-        this.blog.listPublic({ locale, page: 1, limit: 3 } as never),
-        this.faqs.listPublic({ locale } as never),
-        this.testimonials.listPublic({ locale } as never),
+        this.products
+          .listPublic({ placement: 'homepage', locale, page: 1, limit: 6 } as never)
+          .catch(() => ({ data: [] })),
+        this.services
+          .listPublic({ placement: 'homepage', locale, page: 1, limit: 6 } as never)
+          .catch(() => ({ data: [] })),
+        this.projects
+          .listPublic({ locale, page: 1, limit: 4 } as never)
+          .catch(() => ({ data: [] })),
+        this.faqs
+          .listPublic({ locale, page: 1, limit: 3 } as never)
+          .catch(() => ({ data: [] })),
+        this.company.getPublic().catch(() => null),
+        this.siteSettings.getPublic().catch(() => ({ data: [] })),
+        this.team
+          .listPublic({ locale, page: 1, limit: 1 } as never)
+          .catch(() => ({ data: [] })),
       ]);
 
+    const settingsList = Array.isArray(settingsRes?.data) ? settingsRes.data : [];
+    const homepageSetting = settingsList.find(
+      (s: { key?: string }) => s.key === 'homepage.sections',
+    );
+    const teamList = this.unwrap(teamRes);
+
     return {
-      products: this.unwrap(products),
-      services: this.unwrap(services),
-      projects: this.unwrap(projects),
-      team: this.unwrap(team),
-      blog: this.unwrap(blog),
-      faqs: this.unwrap(faqs),
-      testimonials: this.unwrap(testimonials),
+      products: this.unwrap(productsRes),
+      services: this.unwrap(servicesRes),
+      projects: this.unwrap(projectsRes),
+      faqs: this.unwrap(faqsRes).slice(0, 3),
+      company,
+      founder: teamList[0] ?? null,
+      homepageConfig: homepageSetting?.value ?? null,
     };
   }
 }

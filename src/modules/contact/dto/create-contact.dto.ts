@@ -37,7 +37,7 @@ export class CreateContactDto {
   @MaxLength(254)
   email: string;
 
-  @ApiPropertyOptional({ example: '+8801700000000' })
+  @ApiPropertyOptional({ example: '+8801XXXXXXXXX' })
   @IsOptional()
   @Transform(trim)
   @Matches(/^\+?[0-9\s\-()]{6,20}$/, { message: 'phone must be a valid phone number' })

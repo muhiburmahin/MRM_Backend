@@ -88,7 +88,7 @@ describe('ContactService', () => {
     const res = await service.createProjectLead({
       name: 'Karim Ahmed',
       email: 'karim@example.com',
-      phone: '+8801700000000',
+      phone: '+8801711111111',
       company: 'Acme Corp',
       serviceInterested: 'Custom Software',
       budgetRange: '$10k-$25k',
@@ -104,7 +104,7 @@ describe('ContactService', () => {
       type: 'PROJECT',
       name: 'Karim Ahmed',
       email: 'karim@example.com',
-      phone: '+8801700000000',
+      phone: '+8801711111111',
       company: 'Acme Corp',
       payload: {
         serviceInterested: 'Custom Software',
